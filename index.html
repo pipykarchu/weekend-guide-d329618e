@@ -13,7 +13,7 @@
  const data=new Uint8Array(await response.arrayBuffer());
  const page=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12));
  const url=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));
- const frame=document.createElement('iframe');frame.title='周末往返与当晚返程';frame.src=url+'#returnTrip';document.body.replaceChildren(frame);
+ const frame=document.createElement('iframe');frame.title='周末往返与当晚返程';frame.addEventListener('load',()=>{const link=frame.contentDocument?.querySelector('a[download$=".html"]');if(link)link.href=url;});frame.src=url+'#returnTrip';document.body.replaceChildren(frame);
  }catch{msg.textContent='行程未能打开。请检查网络，使用完整链接在手机浏览器中重试。'}
 })()
 </script></body></html>
