@@ -123,8 +123,65 @@ function customLeg(dir,id,from,to){
  leg.pending=!validNum(data.price)||!validNum(data.minutes)||+data.minutes<=0||!validNum(data.walk);
  return leg;
 }
+const mapStorageKey='routebook.amap.pair.v1';
+function showMapStatus(text, paired){
+ const message=$('mapProvisionStatus');
+ message.textContent=text;
+ message.hidden=!text;
+ $('forgetMap').hidden=!paired;
+}
+async function hydrateMapCredentials(){
+ const scanned=window.tripNewMapToken;
+ delete window.tripNewMapToken;
+ let saved,localAllowed=true;
+ try{
+  saved=localStorage.getItem(mapStorageKey);
+  localAllowed=localStorage.getItem(mapStorageKey+'.localOff')!=='1';
+ }catch{}
+ const local=location.protocol==='file:'&&localAllowed&&window.tripLocalMapToken;
+ const token=scanned||saved||local;
+ if(!token)return;
+ try{
+  const raw=Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  let sealed;
+  if(location.protocol==='file:'&&window.tripLocalMapConfig){
+   sealed=Uint8Array.from(atob(window.tripLocalMapConfig),c=>c.charCodeAt(0));
+  }else{
+   const response=await fetch('./planner-map-config.bin',{cache:'no-cache'});
+   if(!response.ok)throw Error();
+   sealed=new Uint8Array(await response.arrayBuffer());
+  }
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:sealed.slice(0,12)},key,sealed.slice(12));
+  const auth=JSON.parse(new TextDecoder().decode(plain));
+  if(![auth.key,auth.secret].every(v=>typeof v==='string'&&/^[a-f0-9]{32}$/i.test(v)))throw Error();
+  if(scanned||(!$('mapKey').value&&!$('mapSecret').value)){
+   $('mapKey').value=auth.key;
+   $('mapSecret').value=auth.secret;
+  }
+  let persistent=Boolean(saved===token||local);
+  if(scanned){try{localStorage.setItem(mapStorageKey,scanned);persistent=true}catch{}}
+  showMapStatus(persistent?'高德已配置 · 本浏览器会自动填入。':'高德已配置 · 本次可用，下次请再扫私人配置码。',true);
+ }catch{
+  showMapStatus('高德配置未载入。请检查网络后重扫私人配置码，或展开设置手动输入。',Boolean(saved||local));
+ }
+}
+$('forgetMap').onclick=()=>{
+ try{
+  localStorage.removeItem(mapStorageKey);
+  if(location.protocol==='file:')localStorage.setItem(mapStorageKey+'.localOff','1');
+ }catch{}
+ $('mapKey').value='';
+ $('mapSecret').value='';
+ delete window._AMapSecurityConfig;
+ showMapStatus('已清除本浏览器的高德配置。',false);
+ if(sdk||window.AMap)location.reload();
+};
+let mapReady;
+window.addEventListener('trip-map-pair',()=>{mapReady=hydrateMapCredentials()});
 let sdk=null;
-function amapSDK(){
+async function amapSDK(){
+ await mapReady;
  if(window.AMap?.Geocoder)return Promise.resolve(window.AMap);
  if(sdk)return sdk;
  const key=$('mapKey').value.trim(),secret=$('mapSecret').value.trim();
@@ -270,5 +327,5 @@ $('confirm').onclick=()=>{
  show(dir==='out'?'ret':'bill');window.scrollTo(0,0)
 };
 if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026')state.out.day=state.ret.day='sun';
-restore();sync();update();document.getElementById('oldstyle').disabled=true;document.getElementById('newstyle').media='all';root.hidden=false;document.getElementById('fallback').hidden=true;
+mapReady=hydrateMapCredentials();restore();sync();update();document.getElementById('oldstyle').disabled=true;document.getElementById('newstyle').media='all';root.hidden=false;document.getElementById('fallback').hidden=true;
 })();
