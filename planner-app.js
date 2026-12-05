@@ -67,6 +67,7 @@ function yyRide(dir){
  const local= end===stop?[]:end!==home||d.yyLocal==='custom'?[customLeg(dir,'yy-local',homeStart,homeEnd)]:[segment('local',homeStart,homeEnd,foot?'步行':'电动车',localId,[0,0],foot?[rec.distance,rec.distance]:[50,150],(foot?'步行':'骑行')+'参考约 '+fmt(rec.distance/1000)+' 公里。地图按小区位置估算，实际集合点以车票导航为准。'+(foot?'':'含停车或取车预留。'),foot?[0,3]:[3,7])];
  const code=phase+(out?'O':'R')+(f?'F':'L');
  const road=segment('cross',out?stop:sz,out?sz:stop,'样样巴士',code,[28,28],[0,0],out?'微信样样巴士：中山 → 深圳 → 中山-深圳 → 上车点筛选一期或四期 → 南朗-深圳。':'微信样样巴士：深圳 → 中山 → 深圳-中山 → 下车点筛选一期或四期 → 深圳-南朗。按票面定位找车。',[5,25]);
+ road.note+=' 图中跨城线按主要站点之间的驾车路线估算；车程含停车预留，运营方未公布此班到达时刻。';
  road.yy=true;road.slots=out?[760,1085].map(t=>t+(phase==='four'?2:0)):(f?[770,1130]:[815,1185]);
  const cityStart=out?sz:urban,cityEnd=out?urban:sz;
  let city;
@@ -365,7 +366,7 @@ $('confirm').onclick=()=>{
  state.confirmed[dir]={from:d.from,to:d.to,day:d.day,start:p.start,lo:p.lo,hi:p.hi,cost:p.cost,walk:p.walk,chain:p.legs.map(l=>(l.bus?clock(l.bus)+' ':'')+l.mode+'到'+l.to).join(' → ')};
  if(dir==='out'&&!state.retEdited&&!state.confirmed.ret){
   if(d.style==='yy')Object.assign(state.ret,yyPreset('ret'),{from:d.to===fut?ly:d.to,to:d.from,day:d.day,yyStop:d.yyStop,yyLocal:d.yyLocal});
-  else Object.assign(state.ret,{from:d.to,to:d.from,day:d.day,time:destFor(dir)==='l'?1270:1250,base:destFor(dir),local:d.local==='bike'?'bike':'taxi'});
+  else Object.assign(state.ret,{style:d.style,from:d.to,to:d.from,day:d.day,time:destFor(dir)==='l'?1270:1250,base:destFor(dir),local:d.local==='bike'?'bike':'taxi'});
  }
  show(dir==='out'?'ret':'bill');window.scrollTo(0,0)
 };
