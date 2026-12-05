@@ -49,6 +49,39 @@ function crossing(dir){
  }
  return stage('cross',from,to,'卓越巴士',out?(f?'of':'ol'):(f?'rf':'rl'),out?(f?[80,105]:[62,82]):(f?[85,105]:[65,85]),[16.8,16.8],[50,100],out?'官塘公交站往金鼎方向、轻轨桥底签到。购票选「珠海市区－深圳市区」。':'选择到珠海官塘的班次，车票定位为准。', 'cross');
 }
+const yyNames={one:'南朗锦绣海湾城一期',four:'南朗锦绣海湾城四期',bei:'岗厦北地铁站',gang:'岗厦 C 口',bao:'宝安地铁站',baoC:'11号线宝安地铁站C出口旁公交站',bei16:'岗厦北地铁站16号出口'};
+for(const [id,n] of Object.entries(yyNames))points[n]=P.yy.places[{baoC:'bao',bei16:'bei'}[id]||id].join(',');
+function yyPreset(dir){
+ return {...blank(dir),style:'yy',from:dir==='out'?home:ly,to:dir==='out'?fut:home,base:dir==='out'?'f':'l',time:dir==='out'?735:1140};
+}
+function yyRide(dir){
+ const d=state[dir],out=dir==='out',phase=d.yyStop==='four'?'four':'one',stop=yyNames[phase],b=yyNames;
+ const f=destFor(dir)==='f',sz=out?(f?b.bei:b.bao):(f?b.bei16:b.baoC);
+ const from=d.from.trim(),to=d.to.trim();
+ function segment(id,a,z,mode,path,cost,walk,note,extra=[0,4]){
+  const ref=P.yy.paths[path],s=stage(id,a,z,mode,null,[ref.time+extra[0],ref.time+extra[1]],cost,walk,note);
+  s.coords=ref.pts;return s;
+ }
+ const end=out?from:to,urban=out?to:from,homeStart=out?end:stop,homeEnd=out?stop:end;
+ const foot=d.yyLocal==='walk',localId=phase+(out?'':'r')+(foot?'walk':'bike'),rec=P.yy.paths[localId];
+ const local= end===stop?[]:end!==home||d.yyLocal==='custom'?[customLeg(dir,'yy-local',homeStart,homeEnd)]:[segment('local',homeStart,homeEnd,foot?'步行':'电动车',localId,[0,0],foot?[rec.distance,rec.distance]:[50,150],(foot?'步行':'骑行')+'参考约 '+fmt(rec.distance/1000)+' 公里。地图按小区位置估算，实际集合点以车票导航为准。'+(foot?'':'含停车或取车预留。'),foot?[0,3]:[3,7])];
+ const code=phase+(out?'O':'R')+(f?'F':'L');
+ const road=segment('cross',out?stop:sz,out?sz:stop,'样样巴士',code,[28,28],[0,0],out?'微信样样巴士：中山 → 深圳 → 中山-深圳 → 上车点筛选一期或四期 → 南朗-深圳。':'微信样样巴士：深圳 → 中山 → 深圳-中山 → 下车点筛选一期或四期 → 深圳-南朗。按票面定位找车。',[5,25]);
+ road.yy=true;road.slots=out?[760,1085].map(t=>t+(phase==='four'?2:0)):(f?[770,1130]:[815,1185]);
+ const cityStart=out?sz:urban,cityEnd=out?urban:sz;
+ let city;
+ if(urban===sz)city=[];
+ else if(![fut,'深圳财富大厦',ly,'鲤鱼门'].includes(urban)||d.yyCity==='custom')city=[customLeg(dir,'yy-city',cityStart,cityEnd)];
+ else if(out&&f){
+ const rail=P.yy.paths.railOut,walk=P.yy.paths.walkFu;
+ city=[segment('city',sz,b.gang,'地铁 10 号线','railOut',[2,2],[rail.walk,rail.walk],'往福田口岸方向，1 站到岗厦，从 C 口出站。'),segment('foot',b.gang,fut,'步行','walkFu',[0,0],[walk.distance,walk.distance],'步行到福华三路 88 号财富大厦。')];
+ }else{
+ const path=out?'railOL':f?'railRetFu':'railRet',r=P.yy.paths[path];
+ city=[segment('city',cityStart,cityEnd,out||!f?'地铁 1 / 11 号线':'步行／地铁',path,[r.fare,r.fare],[r.walk,r.walk],out?'宝安乘 11 号线往市区，前海湾换 1 号线往罗湖，1 站到鲤鱼门。':f?'按高德到岗厦北 16 号出口，按票面位置候车。':'鲤鱼门乘 1 号线往机场东，1 站到前海湾。换 11 号线往碧头，1 站到宝安，从 C 口出站到旁边公交站。',[0,8])];
+ }
+ return out?[...local,road,...city]:[...city,road,...local];
+}
+
 function plan(dir){
  const draft=state[dir],start=draft.time,out=dir==='out',middle=crossing(dir);
  const from=draft.from.trim(),to=draft.to.trim(),edge=out?from:to,city=out?to:from;
@@ -57,11 +90,17 @@ function plan(dir){
  const customCity=city===stop?[]:([fut,'深圳财富大厦',ly,'鲤鱼门'].includes(city)?cityLegs(dir):[customLeg(dir,'end',out?stop:city,out?city:stop)]);
  
  const before=out?customHome:customCity,after=out?customCity:customHome;
- const legs=draft.style==='direct'?[customLeg(dir,'direct',from,to)]:[...before,middle,...after];let lo=start,hi=start,error=!from||!to?'请填写这程的起点和终点。':from===to?'起点和终点相同，请检查地点。':'',unknown=false;
+ const legs=draft.style==='yy'?yyRide(dir):draft.style==='direct'?[customLeg(dir,'direct',from,to)]:[...before,middle,...after];let lo=start,hi=start,error=!from||!to?'请填写这程的起点和终点。':from===to?'起点和终点相同，请检查地点。':'',unknown=false;
  for(const leg of legs){
   if(!leg.cost)unknown=true;
   if(error)continue;
   if(leg.pending){error='请补齐自定义路段的费用、分钟数和步行米数。';continue}
+  if(leg.yy){
+   if(draft.day!=='sat'){error='样样巴士班次仅核实到 12 月 5 日，请换回周六或选择其他路线。';continue}
+   const bus=leg.slots.find(t=>t>=hi+10);
+   if(bus==null){error='按所选出发时间赶不上这天已核实的样样巴士。请提前出发或更换路线。';continue}
+   leg.bus=bus;leg.wait=[bus-hi,bus-lo];lo=hi=bus;
+  }
   if(leg.mode==='卓越巴士'){
    let slots=out?entries[draft.day]:backs[draft.day].map(t=>t+(destFor(dir)==='l'?20:0));
    if(draft.cross==='ticket'){
@@ -78,8 +117,8 @@ function plan(dir){
  return {legs,start,lo,hi,error,unknown,cost:sum('cost'),walk:sum('walk')};
 }
 function nav(leg){
- const mode={'步行':'walk','电动车':'ride','地铁 1 号线':'bus','66 路公交':'bus','打车':'car','卓越巴士':'car'}[leg.mode];
- return 'https://uri.amap.com/navigation?'+new URLSearchParams({from:points[leg.from]+','+leg.from,to:points[leg.to]+','+leg.to,mode,city:leg.mode==='66 路公交'?'中山':'深圳',coordinate:'gaode',callnative:1});
+ const mode=leg.yy?'car':leg.mode.includes('地铁')?'bus':{'步行':'walk','电动车':'ride','地铁 1 号线':'bus','66 路公交':'bus','打车':'car','卓越巴士':'car'}[leg.mode];
+ return 'https://uri.amap.com/navigation?'+new URLSearchParams({from:points[leg.from]+','+leg.from,to:points[leg.to]+','+leg.to,mode,city:leg.mode==='66 路公交'||[home,yyNames.one,yyNames.four].includes(leg.from)&&!leg.yy?'中山':'深圳',coordinate:'gaode',callnative:1});
 }
 function map(leg){
  const path=leg.coords||P[leg.path],toY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
@@ -87,11 +126,11 @@ function map(leg){
  const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
  const width=Math.max(w*1.23,h*2.45,0.75),height=width/2.1;
  const vx=x+w/2-width/2,vy=y+h/2-height/2,stroke=width/165;
- const color=leg.group==='cross'?'#ab572a':'#22624a',dots=[pts[0],pts.at(-1)].map(([px,py],i)=>'<circle cx="'+px+'" cy="'+py+'" r="'+stroke*2.4+'" fill="'+(i?color:'white')+'" stroke="'+color+'" stroke-width="'+stroke+'"/>').join('');
+ const color=leg.yy||leg.group==='cross'?'#ab572a':'#22624a',dots=[pts[0],pts.at(-1)].map(([px,py],i)=>'<circle cx="'+px+'" cy="'+py+'" r="'+stroke*2.4+'" fill="'+(i?color:'white')+'" stroke="'+color+'" stroke-width="'+stroke+'"/>').join('');
  const bg=window.tripBase||'planner-base.jpg';return '<svg class="mini" role="img" aria-label="'+leg.from+'至'+leg.to+'路径示意" viewBox="'+[vx,vy,width,height].join(' ')+'"><image x="0" y="0" width="1300" height="700" opacity=".63" href="'+bg+'"/><polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" stroke="white" stroke-width="'+stroke*2.8+'" fill="none"/><polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" stroke="'+color+'" stroke-width="'+stroke*1.5+'" fill="none"/>'+dots+'</svg>';
 }
 function legHTML(leg,dir){
- const cost=leg.cost?money(leg.cost):'待填报价',ma=leg.mode==='卓越巴士'?'看跨城道路参考':leg.mode==='电动车'?'打开高德骑行路线':'打开高德本段路线';
+ const cost=leg.cost?money(leg.cost):'待填报价',ma=leg.yy||leg.mode==='卓越巴士'?'看跨城道路参考':leg.mode==='电动车'?'打开高德骑行路线':'打开高德本段路线';
  let controls='';
  if(leg.custom)return manualRow(leg,dir);
  if(leg.group){
@@ -103,7 +142,7 @@ function legHTML(leg,dir){
  }
  const walk=leg.walk[0]===leg.walk[1]?leg.walk[0]:leg.walk.join('–');
  const title=leg.from+' → '+leg.to;
- return '<article class="stage" style="--accent:'+(leg.group==='cross'?'#ae6139':'#29654f')+'"><details data-id="'+leg.id+'" '+(state.expanded[dir].has(leg.id)?'open':'')+'><summary><i></i><span><b>'+title+'</b><small>'+(leg.bus?clock(leg.bus)+' 上车 · ':'')+leg.mode+' · '+leg.duration.join('–')+' 分钟 · '+cost+'</small></span><em>线路⌄</em></summary><div class="bodyLeg"><p>'+leg.note+'</p>'+(leg.bus?'<p><b>'+clock(leg.bus-10)+' 前签到</b> · 按上段预计抵达时间，留有 '+leg.wait.join('–')+' 分钟候车（含签到）。</p>':'')+'<p>本段步行约 '+walk+' 米</p><div class="mapSlot"></div><small>路线示意 · © 高德地图 GS(2025)5996号</small><p><a target="_blank" rel="noreferrer" href="'+nav(leg)+'">'+ma+' ↗</a></p></div></details>'+controls+'</article>';
+ return '<article class="stage" style="--accent:'+(leg.group==='cross'?'#ae6139':'#29654f')+'"><details data-id="'+leg.id+'" '+(state.expanded[dir].has(leg.id)?'open':'')+'><summary><i></i><span><b>'+title+'</b><small>'+(leg.bus?clock(leg.bus)+' 上车 · ':'')+leg.mode+' · '+leg.duration.join('–')+' 分钟 · '+cost+'</small></span><em>线路⌄</em></summary><div class="bodyLeg"><p>'+leg.note+'</p>'+(leg.bus?'<p><b>'+clock(leg.bus-10)+(leg.yy?' 建议到站':' 前签到')+'</b> · 按上段预计抵达时间，留有 '+leg.wait.join('–')+' 分钟候车。</p>':'')+'<p>本段步行约 '+walk+' 米</p><div class="mapSlot"></div><small>'+(leg.yy?'驾车道路估算 · 停靠以车票为准':'路线示意')+' · © 高德地图 GS(2025)5996号</small><p><a target="_blank" rel="noreferrer" href="'+nav(leg)+'">'+ma+' ↗</a></p></div></details>'+controls+'</article>';
 }
 function validNum(v){return v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0}
 const customModes=['打车','公交／地铁','步行','骑行'];
@@ -247,6 +286,7 @@ function sync(){
  $('dayPick').value=d.day;$('hour').value=Math.floor(d.time/60);$('minute').value=d.time%60;$('routeStyle').value=d.style;
  $('base').innerHTML=state.dir==='out'?'<option value="f">深大下车</option><option value="l">宝安中心下车</option>':'<option value="f">车公庙 B 口上车</option><option value="l">深大 A3 口上车</option>';
  $('base').value=d.base;
+ for(const id of ['yyStop','yyLocal','yyCity'])$(id).value=d[id]||({yyStop:'one',yyLocal:'bike',yyCity:'metro'})[id];
 }
 function receipt(dir){
  const v=state.confirmed[dir];
@@ -268,7 +308,8 @@ function update(keep=false){
  const first=state.confirmed.out;
  $('returnContext').hidden=dir!=='ret'||!first;
  if(first)$('returnContext').textContent='去程已确认 · '+first.from+' → '+first.to+' ｜ '+money(first.cost)+' · '+(first.lo-first.start)+'–'+(first.hi-first.start)+' 分钟';
- $('baseField').hidden=!customCity||d.style==='direct';
+ $('yyFields').hidden=d.style!=='yy';$('baseField').hidden=!customCity||d.style==='direct';
+ if(d.style==='yy'&&customCity){$('base').options[0].textContent='岗厦北';$('base').options[1].textContent='宝安';}
  $('fareLabel').textContent=title(dir)+' · '+(state.confirmed[dir]?'已确认预算':'预计预算');
  $('chip').textContent=(d.day==='sat'?'周六':'周日')+' '+clock(d.time)+' 出发';
  $('total').textContent=p.error?'待完善':p.unknown?money(p.cost)+'＋待填车费':money(p.cost);
@@ -280,7 +321,8 @@ function update(keep=false){
  $('confirm').textContent=dir==='out'?'确认去程，安排返程':'确认返程，查看合计';
  $('confirmedHint').textContent=state.confirmed[dir]?'这程已保存。修改后可重新确认。':'确认后保存这程的价格、用时和路线。';
  $('staticCard').hidden=d.style==='direct'||customCity;
- $('staticCard').href=(window.tripSite||'')+'card-'+destFor(dir)+'-'+d.day+'.png';
+ $('staticCard').href=d.style==='yy'?(window.tripSite||'')+'yy-sat.png':(window.tripSite||'')+'card-'+destFor(dir)+'-'+d.day+'.png';
+ $('staticCard').textContent=d.style==='yy'?'查看 12 月 5 日样样巴士推荐往返图 ↗':'看官塘预设路线参考长图 ↗';
  if(keep){
   for(const [i,row] of [...$('rows').children].entries()){
    const leg=p.legs[i],small=row.querySelector('summary small');if(leg.group==='cross'&&d.cross==='ticket'){const info=row.querySelector('.bodyLeg');if(info){const fresh=document.createElement('div');fresh.innerHTML=legHTML(leg,dir);info.innerHTML=fresh.querySelector('.bodyLeg').innerHTML;if(row.querySelector('details').open)info.querySelector('.mapSlot').innerHTML=map(leg)}}if(small)small.textContent=(leg.bus?clock(leg.bus)+' 上车 · ':'')+leg.mode+' · '+leg.duration.join('–')+' 分钟 · '+(leg.cost?money(leg.cost):'待填报价');
@@ -299,7 +341,7 @@ $('hour').innerHTML=options(24);$('minute').innerHTML=options(60);
 $('direction').onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v)};
 $('receipts').onclick=e=>{if(e.target.dataset.edit)show(e.target.dataset.edit)};
 for(const [id,prop] of [['placeFrom','from'],['placeTo','to']])$(id).oninput=e=>{draft()[prop]=e.target.value;changed();update()};
-for(const [id,prop] of [['dayPick','day'],['routeStyle','style'],['base','base']])$(id).onchange=e=>{draft()[prop]=e.target.value;if(prop==='day'){draft().ticketTime=''}changed();update()};
+for(const [id,prop] of [['dayPick','day'],['routeStyle','style'],['base','base'],['yyStop','yyStop'],['yyLocal','yyLocal'],['yyCity','yyCity']])$(id).onchange=e=>{draft()[prop]=e.target.value;if(prop==='day'){draft().ticketTime=''}changed();update()};
 $('hour').onchange=$('minute').onchange=()=>{draft().time=60*Number($('hour').value)+Number($('minute').value);changed();update()};
 function updateManual(el){
  const k=el.closest('[data-custom]').dataset.custom,field=el.dataset.measure;
@@ -322,10 +364,24 @@ $('confirm').onclick=()=>{
  const dir=state.dir,d=draft(),p=plan(dir);if(p.error||p.unknown)return;
  state.confirmed[dir]={from:d.from,to:d.to,day:d.day,start:p.start,lo:p.lo,hi:p.hi,cost:p.cost,walk:p.walk,chain:p.legs.map(l=>(l.bus?clock(l.bus)+' ':'')+l.mode+'到'+l.to).join(' → ')};
  if(dir==='out'&&!state.retEdited&&!state.confirmed.ret){
-  Object.assign(state.ret,{from:d.to,to:d.from,day:d.day,time:destFor(dir)==='l'?1270:1250,base:destFor(dir),local:d.local==='bike'?'bike':'taxi'});
+  if(d.style==='yy')Object.assign(state.ret,yyPreset('ret'),{from:d.to===fut?ly:d.to,to:d.from,day:d.day,yyStop:d.yyStop,yyLocal:d.yyLocal});
+  else Object.assign(state.ret,{from:d.to,to:d.from,day:d.day,time:destFor(dir)==='l'?1270:1250,base:destFor(dir),local:d.local==='bike'?'bike':'taxi'});
  }
  show(dir==='out'?'ret':'bill');window.scrollTo(0,0)
 };
+if(!localStorageSafePlan()&&new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='2026-12-05'){
+ state.out=yyPreset('out');state.ret=yyPreset('ret');
+}
+function localStorageSafePlan(){try{return localStorage.getItem(storeKey)}catch{return null}}
+for(const btn of root.querySelectorAll('[data-yy]')){
+ btn.hidden=false;btn.onclick=()=>{const dir=btn.dataset.yy;
+ const d=state[dir],preset=yyPreset(dir);
+ if(d.style!=='yy'||d.time!==preset.time||d.day!=='sat'||d.to!==preset.to||d.from!==preset.from||d.yyStop==='four'||(d.yyLocal&&d.yyLocal!=='bike')||(d.yyCity&&d.yyCity!=='metro')){
+  state[dir]=preset;delete state.confirmed[dir];if(dir==='ret')state.retEdited=true;
+ }
+ show(dir);$('direction').scrollIntoView();
+ };
+}
 if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026')state.out.day=state.ret.day='sun';
 mapReady=hydrateMapCredentials();restore();sync();update();document.getElementById('oldstyle').disabled=true;document.getElementById('newstyle').media='all';root.hidden=false;document.getElementById('fallback').hidden=true;
 })();
