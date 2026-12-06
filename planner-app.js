@@ -431,13 +431,13 @@ $('outTargets').onclick=e=>{
 };
 for(const box of root.querySelectorAll('.xili-picks')){
  box.hidden=false;box.onclick=e=>{if(!e.target.dataset.xili)return;
-  const time=Number(e.target.dataset.xili);
-  if(state.ret.from!==xili||state.ret.to!==home||state.ret.day!=='sun'||state.ret.time!==time||state.ret.cross!=='coach'||state.ret.style!=='coach'||state.ret.local!=='taxi'){
-   Object.assign(state.ret,{from:xili,to:home,day:'sun',time,style:'coach',cross:'coach',local:'taxi'});delete state.confirmed.ret;
+  const time=Number(e.target.dataset.xili),local=e.target.dataset.local||'taxi';
+  if(state.ret.from!==xili||state.ret.to!==home||state.ret.day!=='sun'||state.ret.time!==time||state.ret.cross!=='coach'||state.ret.style!=='coach'||state.ret.local!==local){
+   Object.assign(state.ret,{from:xili,to:home,day:'sun',time,style:'coach',cross:'coach',local});delete state.confirmed.ret;
   }
   state.retEdited=true;show('ret');$('direction').scrollIntoView();
  };
 }
-if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026'){state.out.day=state.ret.day='sun';state.out.time=720;state.out.local='bus';Object.assign(state.ret,{from:xili,time:1300,local:'taxi'});state.retEdited=true}
+if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026'){state.out.day=state.ret.day='sun';state.out.time=720;state.out.local='bus';Object.assign(state.ret,{from:xili,time:1190,local:'bus'});state.retEdited=true}
 mapReady=hydrateMapCredentials();restore();if(location.hash==='#return')state.dir='ret';sync();update();document.getElementById('oldstyle').disabled=true;document.getElementById('newstyle').media='all';root.hidden=false;document.getElementById('fallback').hidden=true;
 })();
