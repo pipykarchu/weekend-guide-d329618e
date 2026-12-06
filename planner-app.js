@@ -47,7 +47,15 @@ function cityLegs(dir){
  const rail=stage('city',f&&!out?a1:start,f&&out?a1:end,'地铁 1 号线',f?(out?'fw':'fr'):(out?'lrail':'lrrail'),f?(out?[28,34]:[16,19]):(out?[13,20]:[13,25]),f?(out?[4,4]:[2,2]):(out?[2,2]:[3,3]),f?(out?[100,150]:[150,230]):(out?[250,400]:[80,180]),f?(out?'从深大乘 1 号线往罗湖，到会展中心 A1 口。':'从会展中心乘 1 号线往机场东，车公庙 B 口出站，前往招商银行大厦②。'):(out?'往罗湖方向，经新安、前海湾，第三站鲤鱼门下。':'往罗湖方向，经大新、桃园，到深大 A3 口出站右转，按车票定位。'),'city',dir);
  return f?(out?[rail,foot]:[foot,rail]):[rail];
 }
+const xili='西丽地铁站 B 口';
+points[xili]='113.953999,22.580174';
+const isXili=name=>['西丽','西丽站','西丽地铁站','西丽地铁站B口','西丽B口'].includes(name.trim().replaceAll(' ',''));
 function crossing(dir){
+ if(dir==='ret'&&isXili(state.ret.from)){
+  if(state.ret.cross==='taxi')return taxi('cross',xili,gt,'xiliGt',[69,90],null,'从西丽直接打车到官塘，按实际含通行费报价。','cross',dir);
+  const leg=stage('cross',xili,gt,'卓越巴士','xiliGt',[72,90],[16.8,16.8],[50,50],'从 B 口右转约 50 米签到。选择深圳（龙岗龙华南山）到珠海、经停官塘的车。高德道路参考约 81 公里、65 分钟，预计车程已留路况余量。','cross');
+  leg.xili=true;return leg;
+ }
  const f=destFor(dir)==='f',out=dir==='out',from=out?gt:(f?cg:sd3),to=out?(f?sd:ba):gt;
  if(state[dir].cross==='taxi'){
  const mins=out?(f?60:62):(f?58:65);
@@ -91,7 +99,7 @@ function plan(dir){
  const from=draft.from.trim(),to=draft.to.trim(),edge=out?from:to,city=out?to:from;
  const customHome=edge===gt?[]:edge===home?homeLegs(dir):[customLeg(dir,'edge',out?edge:gt,out?gt:edge)];
  const stop=out?middle.to:middle.from;
- const customCity=city===stop?[]:([fut,'深圳财富大厦',ly,'鲤鱼门'].includes(city)?cityLegs(dir):[customLeg(dir,'end',out?stop:city,out?city:stop)]);
+ const customCity=(city===stop||(!out&&isXili(city)&&stop===xili))?[]:([fut,'深圳财富大厦',ly,'鲤鱼门'].includes(city)?cityLegs(dir):[customLeg(dir,'end',out?stop:city,out?city:stop)]);
  
  const before=out?customHome:customCity,after=out?customCity:customHome;
  const legs=draft.style==='direct'?[customLeg(dir,'direct',from,to)]:draft.cross==='yy'?yyRide(dir):[...before,middle,...after];let lo=start,hi=start,error=!from||!to?'请填写这程的起点和终点。':from===to?'起点和终点相同，请检查地点。':'',unknown=false;
@@ -118,11 +126,15 @@ function plan(dir){
   }
   if(leg.mode==='卓越巴士'){
    let slots=out?entries[draft.day]:backs[draft.day].map(t=>t+(destFor(dir)==='l'?20:0));
+   if(leg.xili&&draft.cross!=='ticket'){
+    if(draft.day!=='sun'){error='西丽晚班仅核对了 12 月 6 日；请换日期或按实际车票录入。';continue}
+    slots=[1205,1225,1245,1280,1300,1315,1330,1360];
+   }
    if(draft.cross==='ticket'){
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.ticketTime)||!validNum(draft.ticketFare)){error='请填写票面上车时间（如 21:40）和票价。';continue}
     const [h,m]=draft.ticketTime.split(':').map(Number);slots=[60*h+m];leg.cost=[+draft.ticketFare,+draft.ticketFare];
    }
-   const bus=slots.find(t=>t>=hi+10);
+   const bus=slots.find(t=>t>=hi+(leg.xili?15:10));
    if(bus==null){if(draft.cross==='ticket'){error='按这程出发时间和接驳用时，赶不上所填车票的签到时间。';continue}error='这个出发时间赶不上已核实的'+(out?'去程':'返程')+'班次。可以提前出发，或按已查到的票面班次录入，也可改选打车。';continue}
    leg.bus=bus;leg.wait=[bus-hi,bus-lo];hi=lo=bus;
   }
@@ -348,7 +360,7 @@ function update(keep=false){
   const slots=p.legs.find(l=>l.yy).slots.map(clock).join('、');
   $('retCoachInfo').textContent=(d.day==='sat'?'12 月 5 日':'12 月 6 日')+'已核实上车时刻：'+(bao?'宝安 C 出口旁公交站 ':'岗厦北 16 号出口 ')+slots+'。每人 28 元，依次停海湾城四期、一期。末班 18:35 从红岭南始发。';
  }
- $('yyFields').hidden=!yy;$('baseField').hidden=!customCity||d.style==='direct';
+ $('yyFields').hidden=!yy;$('baseField').hidden=!customCity||d.style==='direct'||(dir==='ret'&&isXili(city)&&!yy);
  if(customCity){const labels=yy?['岗厦北','宝安']:dir==='out'?['深大下车','宝安中心下车']:['车公庙 B 口上车','深大 A3 口上车'];for(let i=0;i<2;i++)$('base').options[i].textContent=labels[i];}
  $('fareLabel').textContent=title(dir)+' · '+(state.confirmed[dir]?'已确认预算':'预计预算');
  $('chip').textContent=(d.day==='sat'?'周六':'周日')+' '+clock(d.time)+' 出发';
@@ -417,6 +429,15 @@ $('outTargets').onclick=e=>{
  const name=e.target.dataset.to;if(!name||state.dir!=='out')return;
  if(state.out.to!==name){state.out.to=name;state.out.base=name===ly?'l':'f';changed();sync();update()}
 };
-if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026')state.out.day=state.ret.day='sun';
+for(const box of root.querySelectorAll('.xili-picks')){
+ box.hidden=false;box.onclick=e=>{if(!e.target.dataset.xili)return;
+  const time=Number(e.target.dataset.xili);
+  if(state.ret.from!==xili||state.ret.to!==home||state.ret.day!=='sun'||state.ret.time!==time||state.ret.cross!=='coach'||state.ret.style!=='coach'||state.ret.local!=='taxi'){
+   Object.assign(state.ret,{from:xili,to:home,day:'sun',time,style:'coach',cross:'coach',local:'taxi'});delete state.confirmed.ret;
+  }
+  state.retEdited=true;show('ret');$('direction').scrollIntoView();
+ };
+}
+if(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date())==='06/12/2026'){state.out.day=state.ret.day='sun';state.out.time=720;state.out.local='bus';Object.assign(state.ret,{from:xili,time:1300,local:'taxi'});state.retEdited=true}
 mapReady=hydrateMapCredentials();restore();if(location.hash==='#return')state.dir='ret';sync();update();document.getElementById('oldstyle').disabled=true;document.getElementById('newstyle').media='all';root.hidden=false;document.getElementById('fallback').hidden=true;
 })();
