@@ -85,6 +85,7 @@ function yyRide(dir){
  const cityStart=out?sz:urban,cityEnd=out?urban:sz;
  let city;
  if(urban===sz)city=[];
+ else if(!out&&!f&&isXili(urban)&&d.yyCity!=='custom')city=[segment('city',xili,b.baoC,'地铁 5 号线','xiliBao',[4,4],[987,987],'西丽 B 口进站，5 号线往赤湾，在宝华站下。步行至 11 号线宝安站 C 口旁公交站。',[0,5])];
  else if(!out&&!f&&urban===baoB&&d.yyCity!=='custom')city=[segment('city',baoB,b.baoC,'步行','baoBwalk',[0,0],[890,890],'走到 11 号线宝安站 C 出口旁公交站，按票面定位候车。',[0,3])];
  else if(![fut,'深圳财富大厦',ly,'鲤鱼门'].includes(urban)||d.yyCity==='custom')city=[customLeg(dir,'yy-city',cityStart,cityEnd)];
  else if(out&&f){
@@ -432,13 +433,15 @@ $('outTargets').onclick=e=>{
  const name=e.target.dataset.to;if(!name||state.dir!=='out')return;
  if(state.out.to!==name){state.out.to=name;state.out.base=name===ly?'l':'f';changed();sync();update()}
 };
-const yyButton=root.querySelector('[data-bao-yy]');
+for(const yyButton of root.querySelectorAll('[data-bao-yy],[data-xili-yy]')){
 yyButton.hidden=false;
 yyButton.onclick=()=>{
- const preset={from:baoB,to:home,day:'sun',time:1160,style:'coach',cross:'yy',base:'l',yyCity:'metro',yyStop:'one',yyLocal:'walk'};
+ const startAtXili=yyButton.hasAttribute('data-xili-yy');
+ const preset={from:startAtXili?xili:baoB,to:home,day:'sun',time:startAtXili?1135:1160,style:'coach',cross:'yy',base:'l',yyCity:'metro',yyStop:'one',yyLocal:'walk'};
  if(Object.entries(preset).some(([key,val])=>state.ret[key]!==val))delete state.confirmed.ret;
  Object.assign(state.ret,preset);state.retEdited=true;show('ret');$('direction').scrollIntoView();
 };
+}
 for(const box of root.querySelectorAll('.xili-picks')){
  box.hidden=false;box.onclick=e=>{if(!e.target.dataset.xili)return;
   const time=Number(e.target.dataset.xili),local=e.target.dataset.local||'taxi';
