@@ -63,6 +63,8 @@ function crossing(dir){
  }
  return stage('cross',from,to,'卓越巴士',out?(f?'of':'ol'):(f?'rf':'rl'),out?(f?[80,105]:[62,82]):(f?[85,105]:[65,85]),[16.8,16.8],[50,100],out?'官塘公交站往金鼎方向、轻轨桥底签到。购票选「珠海市区－深圳市区」。':'选择到珠海官塘的班次，车票定位为准。', 'cross');
 }
+const baoB='宝安中心地铁站 B 口';
+points[baoB]='113.887902,22.554732';
 const yyNames={one:'南朗锦绣海湾城一期',four:'南朗锦绣海湾城四期',bei:'岗厦北地铁站',gang:'岗厦 C 口',bao:'宝安地铁站',baoC:'11号线宝安地铁站C出口旁公交站',bei16:'岗厦北地铁站16号出口'};
 for(const [id,n] of Object.entries(yyNames))points[n]=P.yy.places[{baoC:'bao',bei16:'bei'}[id]||id].join(',');
 function yyRide(dir){
@@ -83,6 +85,7 @@ function yyRide(dir){
  const cityStart=out?sz:urban,cityEnd=out?urban:sz;
  let city;
  if(urban===sz)city=[];
+ else if(!out&&!f&&urban===baoB&&d.yyCity!=='custom')city=[segment('city',baoB,b.baoC,'步行','baoBwalk',[0,0],[890,890],'走到 11 号线宝安站 C 出口旁公交站，按票面定位候车。',[0,3])];
  else if(![fut,'深圳财富大厦',ly,'鲤鱼门'].includes(urban)||d.yyCity==='custom')city=[customLeg(dir,'yy-city',cityStart,cityEnd)];
  else if(out&&f){
  const rail=P.yy.paths.railOut,walk=P.yy.paths.walkFu;
@@ -428,6 +431,13 @@ window.addEventListener('hashchange',()=>{if(location.hash==='#return')show('ret
 $('outTargets').onclick=e=>{
  const name=e.target.dataset.to;if(!name||state.dir!=='out')return;
  if(state.out.to!==name){state.out.to=name;state.out.base=name===ly?'l':'f';changed();sync();update()}
+};
+const yyButton=root.querySelector('[data-bao-yy]');
+yyButton.hidden=false;
+yyButton.onclick=()=>{
+ const preset={from:baoB,to:home,day:'sun',time:1160,style:'coach',cross:'yy',base:'l',yyCity:'metro',yyStop:'one',yyLocal:'walk'};
+ if(Object.entries(preset).some(([key,val])=>state.ret[key]!==val))delete state.confirmed.ret;
+ Object.assign(state.ret,preset);state.retEdited=true;show('ret');$('direction').scrollIntoView();
 };
 for(const box of root.querySelectorAll('.xili-picks')){
  box.hidden=false;box.onclick=e=>{if(!e.target.dataset.xili)return;
